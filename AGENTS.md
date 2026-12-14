@@ -36,5 +36,5 @@ sessions, and uploads the screenshots as an artifact.
 5. **PRs carry evidence:** test output, and screenshots when a page changes.
 6. **The signing format is shared.** Python and Go both check `testdata/signing-vector.json`.
    Change both together.
-7. **Releases come from `VERSION`.** Bump it in a PR; Actions makes the tag. Don't push tags.
+7. **PR titles are conventional commits** (`feat:`, `fix:`, `docs:`…). release-please makes releases from them. Don't push tags or edit `version.txt`/`CHANGELOG.md` by hand.
 8. No `print` in server code (ruff T20); use logging, and never log request bodies.
