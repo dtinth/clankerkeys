@@ -163,8 +163,11 @@ arguments for the full usage. When access is missing, the plugin's error says wh
 - What each feature is and where it's tested: [docs/feature-map.md](docs/feature-map.md).
 - Rules for changing the code: [AGENTS.md](AGENTS.md).
 
-Releases: push a `v*` tag. The release workflow pushes the image to ghcr.io and
-attaches the binaries to a GitHub release.
+Releases: PRs are squash-merged with a [conventional commit](https://www.conventionalcommits.org)
+title (`feat: …`, `fix: …`), which CI checks. [release-please](https://github.com/googleapis/release-please)
+keeps a release PR open that bumps `version.txt` and `CHANGELOG.md`. Merging it creates
+the `vX.Y.Z` tag and GitHub release, and the same workflow pushes the image and attaches
+the binaries. Nobody pushes tags by hand.
 
 ## License
 

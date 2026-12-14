@@ -58,7 +58,7 @@ When you add or change a feature, update its row. A row without a test is a bug.
 | --- | --- | --- |
 | One container: migrate on start, gunicorn, static files from whitenoise, `/healthz` | `Dockerfile`, `docker-entrypoint.sh` | `test_healthz`; CI e2e runs against the built image |
 | SQLite in WAL mode on the `/data` volume | `settings.py` | CI e2e |
-| Release: multi-arch image to ghcr.io, binaries on the GitHub release | `.github/workflows/release.yml` | runs on `v*` tags |
+| Releases: release-please opens a release PR from conventional commits; merging it tags, then the same run pushes the multi-arch image and attaches binaries | `release-please-config.json`, `.github/workflows/release.yml` | CI checks PR titles; the release run tests Go and runs the Linux binary |
 
 ## Known limits
 
