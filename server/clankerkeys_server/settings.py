@@ -43,6 +43,16 @@ ALLOWED_HOSTS += ["localhost", "127.0.0.1"]
 if os.environ.get("CLANKERKEYS_TRUST_X_FORWARDED_PROTO", "1") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# Admin sign-in with GitHub. Only the listed GitHub usernames may sign in; they
+# become superusers. Password sign-in is off while GitHub is set up, unless
+# CLANKERKEYS_ALLOW_PASSWORD_LOGIN=1 (a break-glass for when GitHub is down).
+GITHUB_CLIENT_ID = os.environ.get("CLANKERKEYS_GITHUB_CLIENT_ID", "").strip()
+GITHUB_CLIENT_SECRET = os.environ.get("CLANKERKEYS_GITHUB_CLIENT_SECRET", "").strip()
+ADMIN_GITHUB_USERS = [
+    u.strip() for u in os.environ.get("CLANKERKEYS_ADMIN_GITHUB_USERS", "").split(",") if u.strip()
+]
+ALLOW_PASSWORD_LOGIN = os.environ.get("CLANKERKEYS_ALLOW_PASSWORD_LOGIN") == "1"
+
 SESSION_IDLE_DAYS = int(os.environ.get("CLANKERKEYS_SESSION_IDLE_DAYS", "90"))
 PENDING_SESSION_HOURS = 24
 SIGNATURE_MAX_SKEW_SECONDS = 300
@@ -64,6 +74,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "keyrings.github_auth.AdminSignInPolicyMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
