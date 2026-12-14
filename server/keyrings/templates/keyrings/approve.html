@@ -1,0 +1,24 @@
+{% extends "keyrings/base.html" %}
+{% block title %}Access request {{ session.short_id }} · clankerkeys{% endblock %}
+{% block content %}
+<h1>Give this session access to keyring “{{ session.keyring.name }}”?</h1>
+<dl>
+  <dt>Verification code</dt><dd class="code" data-testid="verification-code">{{ session.verification_code }}</dd>
+  <dt>Client</dt><dd>{{ session.client.name }}</dd>
+  <dt>Keyring</dt><dd>{{ session.keyring.name }}</dd>
+  <dt>Session</dt><dd><code>{{ session.id }}</code>{% if session.label %} on <code>{{ session.label }}</code>{% endif %}</dd>
+  <dt>Requested</dt><dd>{{ session.created_at|date:"Y-m-d H:i:s e" }}{% if session.remote_addr %} from {{ session.remote_addr }}{% endif %}</dd>
+  <dt>Reason</dt><dd class="reason">{{ session.reason }}</dd>
+  <dt>Status</dt><dd class="status" data-testid="status">{% if expired %}expired{% else %}{{ session.status }}{% endif %}{% if session.decided_by %} by {{ session.decided_by }} at {{ session.decided_at|date:"Y-m-d H:i:s e" }}{% endif %}</dd>
+</dl>
+{% if session.status == "pending" and not expired %}
+<p class="note">Check that the code matches the one the agent showed you. Approving lets this
+one session unwrap secrets encrypted to “{{ session.keyring.name }}” until it is revoked or
+goes unused for {{ idle_days }} days.</p>
+<form method="post" class="actions">
+  {% csrf_token %}
+  <button class="approve" name="action" value="approve">Approve</button>
+  <button class="deny" name="action" value="deny">Deny</button>
+</form>
+{% endif %}
+{% endblock %}

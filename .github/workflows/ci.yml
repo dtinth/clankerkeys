@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  FNOX_VERSION: "1.52.0"
+
+jobs:
+  server:
+    name: Server (ruff + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install age (for interop tests)
+        run: sudo apt-get update && sudo apt-get install -y age
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_SETTINGS_MODULE: clankerkeys_server.test_settings
+      - run: uv run pytest -v
+
+  go:
+    name: Go (gofmt + vet + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "Not gofmt-ed:"; echo "$unformatted"; exit 1; fi
+      - run: go vet ./...
+      - run: go test -v ./...
+
+  e2e:
+    name: End-to-end (Docker image + real fnox + real plugin)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build server image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: clankerkeys:ci
+          build-args: VERSION=ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build Go binaries
+        run: |
+          mkdir -p bin
+          go build -o bin/clankerkeys ./cmd/clankerkeys
+          go build -o bin/age-plugin-clankerkeys ./cmd/age-plugin-clankerkeys
+      - name: Install age and fnox
+        run: |
+          sudo apt-get update && sudo apt-get install -y age
+          mkdir -p tools
+          curl -fsSL "https://github.com/jdx/fnox/releases/download/v${FNOX_VERSION}/fnox-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C tools
+          FNOX=$(find tools -type f -name fnox | head -1)
+          chmod +x "$FNOX"
+          echo "FNOX=$PWD/$FNOX" >> "$GITHUB_ENV"
+          "$FNOX" --version
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: |
+          uv sync --frozen
+          uv run playwright install --with-deps chromium
+      - name: Run end-to-end tests
+        env:
+          CK_E2E_BROWSER: "1"
+          CK_E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
+        run: e2e/run-docker.sh clankerkeys:ci "$FNOX" "$PWD/bin"
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-artifacts
+          path: e2e-artifacts
+          if-no-files-found: ignore

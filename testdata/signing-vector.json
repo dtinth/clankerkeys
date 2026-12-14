@@ -1,0 +1,12 @@
+{
+  "comment": "Shared by server/keyrings/tests/test_signing_vector.py and internal/protocol/protocol_test.go. Throwaway key.",
+  "seed_base64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "public_key_base64": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+  "method": "POST",
+  "path": "/v1/keyrings/alpha/unwrap",
+  "timestamp": "1765700000",
+  "body": "{\"stanzas\": [{\"type\": \"X25519\", \"args\": [\"abc\"], \"body\": \"def\"}]}",
+  "canonical": "clankerkeys-request-v1\nPOST\n/v1/keyrings/alpha/unwrap\n1765700000\nca577c398f477e6ffd8bb71934110242b98dfcef5ba602191df0401ac40f25d0",
+  "signature": "+gp9zcVi5e+WuH/8ShkSFybkyHnYkiX4K5meqbwMwMpf+A6k2VL6URh6m/pggsaa2mDLqI2BOWRuSG6772GbDw==",
+  "verification_code": "DTGY-YXLG"
+}

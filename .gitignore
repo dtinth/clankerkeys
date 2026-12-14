@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+/bin/
+/dist/
+/build/
+e2e/artifacts/
+e2e-artifacts/
+*.sqlite3*
