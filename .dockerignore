@@ -1,0 +1,6 @@
+.git
+**/.venv
+**/__pycache__
+**/staticfiles
+**/*.sqlite3*
+e2e

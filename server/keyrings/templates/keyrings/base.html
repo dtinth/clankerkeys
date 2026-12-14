@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}clankerkeys{% endblock %}</title>
+<style>
+  :root { color-scheme: light dark; --accent: #2f6fdd; --danger: #c2410c; --muted: #6b7280; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .code { font: 600 1.6rem ui-monospace, monospace; letter-spacing: .1em; }
+  .reason { white-space: pre-wrap; border-left: 3px solid var(--accent); padding: .2rem .8rem; }
+  .actions { display: flex; gap: .75rem; margin-top: 1.5rem; }
+  button { font: inherit; padding: .6rem 1.4rem; border-radius: .4rem; border: 1px solid; cursor: pointer; }
+  button.approve { background: var(--accent); color: white; border-color: var(--accent); }
+  button.deny { background: transparent; color: var(--danger); border-color: var(--danger); }
+  .status { font-weight: 600; }
+  .note { color: var(--muted); font-size: .9rem; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #8884; }
+</style>
+</head>
+<body>
+<p class="note"><a href="{% url 'pending_sessions' %}">Pending requests</a> · <a href="{% url 'admin:index' %}">Admin</a></p>
+{% block content %}{% endblock %}
+</body>
+</html>

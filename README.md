@@ -1,5 +1,171 @@
 # clankerkeys
 
-Server-side decryption for age-encrypted secrets, so AI agents can use secrets without holding the keys.
+A keyring server for [age](https://age-encryption.org) and [fnox](https://github.com/jdx/fnox),
+so AI agents can decrypt the secrets they need without ever holding a private key.
 
-Work in progress.
+- Secrets stay in your repo as normal age ciphertext (for example in `fnox.toml`).
+- Each keyring's private key lives on the server, encrypted with a master key.
+- An agent asks for access to a keyring, and you approve that session on a web page.
+- After approval, the age plugin sends the server only the small X25519 stanza from each
+  ciphertext and gets back the 16-byte file key. The secret value is decrypted on the
+  agent's machine; the server never sees it.
+- Every unwrap is written to an audit log. File keys are never stored or logged.
+- Add your own age key as a second recipient and you can always decrypt offline,
+  without the server.
+
+## How it works
+
+```
+ agent machine                                   clankerkeys server
+ ─────────────                                   ──────────────────
+ fnox / age
+   └─ age-plugin-clankerkeys ── X25519 stanza ──▶ checks client, session, signature
+                             ◀── file key ─────── unwraps with the keyring's key
+   decrypts the value locally                     writes an audit event
+```
+
+| Thing | What it is | Who creates it |
+| --- | --- | --- |
+| Keyring | An X25519 key pair. Its public half is an `age1…` recipient. | You, in Django admin or with `create_keyring` |
+| Client | One per machine or environment that may ask for access, such as a Claude Code cloud environment. Its credential can only ask for access, never decrypt. | You, in Django admin or with `create_client` |
+| Session | One agent's access to one keyring. The CLI makes a fresh Ed25519 key, you approve the request, and every unwrap after that must be signed with that key. | The agent asks; you approve or deny |
+
+A session ends when you deny or revoke it, or when it goes unused for 90 days.
+
+An identity line (`AGE-PLUGIN-CLANKERKEYS-1…`) holds only the server URL and the keyring
+name. It is not a secret, so you can commit it.
+
+## Deploy the server
+
+One container, one volume. There is no worker, scheduler or separate database: the
+server uses SQLite in WAL mode on the volume.
+
+Image: `ghcr.io/dtinth/clankerkeys` (tags `latest`, `0.1`, `0.1.0`, …) for linux/amd64 and linux/arm64.
+
+### 1. Make a master key
+
+```sh
+docker run --rm ghcr.io/dtinth/clankerkeys generate_master_key
+```
+
+Keep it safe and separate from database backups. Without it, the keyrings in the
+database can't be opened. With it and a copy of the database, anyone can open them.
+
+### 2. Run the container
+
+```sh
+docker run -d --name clankerkeys --restart unless-stopped \
+  -p 8000:8000 \
+  -v clankerkeys-data:/data \
+  -e CLANKERKEYS_MASTER_KEY='…' \
+  -e CLANKERKEYS_PUBLIC_URL='https://keys.example.com' \
+  ghcr.io/dtinth/clankerkeys:0.1.0
+```
+
+Put it behind your HTTPS reverse proxy, at the root of a host name. The container runs
+migrations on start and serves on port 8000. It runs as uid 10001, so a bind-mounted
+directory must be writable by that uid (`chown 10001 ./data`).
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `CLANKERKEYS_MASTER_KEY` | yes | | 32 random bytes in base64. Encrypts the keyrings' private keys and derives Django's `SECRET_KEY`. |
+| `CLANKERKEYS_PUBLIC_URL` | yes | | The URL people and agents use, such as `https://keys.example.com`. Used for approval links, allowed hosts and CSRF. |
+| `CLANKERKEYS_ALLOWED_HOSTS` | no | | Extra host names, comma-separated. |
+| `CLANKERKEYS_DB_PATH` | no | `/data/clankerkeys.sqlite3` | Where the SQLite database lives. |
+| `CLANKERKEYS_SESSION_IDLE_DAYS` | no | `90` | A session unused this long is refused and deleted. |
+| `CLANKERKEYS_TRUST_X_FORWARDED_PROTO` | no | `1` | Trust `X-Forwarded-Proto` from the reverse proxy. Set `0` when nothing sits in front. |
+| `PORT` | no | `8000` | Port inside the container. |
+| `GUNICORN_WORKERS` / `GUNICORN_THREADS` | no | `2` / `4` | Web server size. |
+
+`GET /healthz` returns `ok`; the image's Docker health check uses it.
+
+### 3. Create an admin user
+
+```sh
+docker exec -it clankerkeys python manage.py createsuperuser
+```
+
+Sign in at `/admin/`. Pending requests are listed at `/approve/`. A staff user who isn't
+a superuser needs the "Can approve or deny session access requests" permission.
+
+### 4. Create a keyring and a client
+
+In admin, add a Keyring (its key is made for you, and the page shows its `age1…`
+recipient) and a Client (its credential is shown once, right after you save). Or:
+
+```sh
+docker exec clankerkeys python manage.py create_keyring my-project
+docker exec clankerkeys python manage.py create_client claude-cloud-env
+```
+
+Give the client credential (`ckc_…`) to the environment the agent runs in. The CLI and
+the plugin send it as `Authorization: Bearer ckc_…`. Either set it as
+`CLANKERKEYS_CLIENT_CREDENTIAL`, or have the environment's network proxy add that header
+to requests for your server, so the agent never sees it.
+
+Sessions can be revoked in admin (Sessions, then the "Revoke selected sessions" action) or with
+`python manage.py revoke_session ID`.
+
+### Back up
+
+Back up the database file. Take a consistent copy with
+`docker exec clankerkeys python -c "import sqlite3; s=sqlite3.connect('/data/clankerkeys.sqlite3'); s.backup(sqlite3.connect('/data/backup.sqlite3'))"`,
+or stop the container first. Keep the master key in a different place from the backups.
+
+## Use it from an agent
+
+Download `clankerkeys` and `age-plugin-clankerkeys` for your platform from the
+[releases page](https://github.com/dtinth/clankerkeys/releases) and put both on `PATH`.
+
+### Set up a project (once)
+
+```sh
+clankerkeys identity --url https://keys.example.com --keyring my-project > my-project.identity
+clankerkeys recipient --identity my-project.identity   # prints age1…
+```
+
+`fnox.toml`:
+
+```toml
+[providers.keys]
+type = "age"
+# The keyring, plus your own key so you can always decrypt offline.
+recipients = ["age1…keyring…", "age1…yours…"]
+default_identity = "keyring"
+
+[providers.keys.identities]
+keyring = "my-project.identity"
+personal = "~/.config/age/key.txt"   # pick it with FNOX_AGE_IDENTITY=personal
+```
+
+`fnox set` only needs the recipients, so encrypting never talks to the server.
+
+### Get access (each agent session)
+
+```sh
+clankerkeys request --identity my-project.identity --reason "run the deploy script"
+```
+
+It prints an approval link and a verification code, then waits. Open the link, check that
+the code on the page matches, and press Approve. The session is saved under
+`~/.local/state/clankerkeys/sessions/` (mode 0600). After that, `fnox get`, `fnox exec`
+and plain `age -d -i my-project.identity` work.
+
+Other commands: `clankerkeys status`, `wait`, `forget`. Run `clankerkeys` with no
+arguments for the full usage. When access is missing, the plugin's error says what to run.
+
+## Develop
+
+- Server: `cd server && uv sync && uv run pytest && uv run ruff check . && uv run ruff format --check .`
+- Go: `go vet ./... && go test ./...`
+- End-to-end with real fnox: `e2e/run-local.sh /path/to/fnox`, or against an image with
+  `e2e/run-docker.sh IMAGE /path/to/fnox ./bin`. See [e2e/README.md](e2e/README.md).
+- What each feature is and where it's tested: [docs/feature-map.md](docs/feature-map.md).
+- Rules for changing the code: [AGENTS.md](AGENTS.md).
+
+Releases: push a `v*` tag. The release workflow pushes the image to ghcr.io and
+attaches the binaries to a GitHub release.
+
+## License
+
+MIT

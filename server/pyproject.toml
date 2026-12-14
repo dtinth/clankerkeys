@@ -1,0 +1,43 @@
+[project]
+name = "clankerkeys-server"
+version = "0.1.0"
+description = "Keyring server for clankerkeys: unwraps age file keys for approved sessions"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = [
+    "django>=6.1,<6.2",
+    "cryptography>=46",
+    "gunicorn>=23",
+    "whitenoise>=6.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-django>=4.9",
+    "ruff>=0.12",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "clankerkeys_server.test_settings"
+python_files = ["test_*.py"]
+addopts = "-ra"
+filterwarnings = ["ignore:No directory at:UserWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["keyrings/migrations"]
+
+[tool.ruff.lint]
+# T20: no print() in server code. Output goes through Django's responses only.
+# S: bandit-style security checks. B: bugbear. G: logging-format.
+select = ["E", "F", "W", "I", "B", "UP", "T20", "S", "G", "DJ"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"keyrings/tests/*" = ["S105", "S106", "S603", "S607", "UP031"]
+"keyrings/management/commands/*" = ["T20"]
