@@ -163,8 +163,9 @@ arguments for the full usage. When access is missing, the plugin's error says wh
 - What each feature is and where it's tested: [docs/feature-map.md](docs/feature-map.md).
 - Rules for changing the code: [AGENTS.md](AGENTS.md).
 
-Releases: push a `v*` tag. The release workflow pushes the image to ghcr.io and
-attaches the binaries to a GitHub release.
+Releases: change `VERSION` in a pull request. After it merges and CI passes on main,
+the release workflow pushes the image to ghcr.io, builds the binaries, and creates the
+`vX.Y.Z` tag and GitHub release. Nobody pushes tags by hand.
 
 ## License
 
