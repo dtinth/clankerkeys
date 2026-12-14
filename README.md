@@ -143,10 +143,12 @@ workflow and puts the commands in `~/.local/bin`:
 
 ```sh
 packslip install github.com/jdx/fnox
-packslip install github.com/dtinth/clankerkeys
+packslip install github.com/dtinth/clankerkeys --pin ps1_wkmmqsplmg45vefytbympmrndi
 ```
 
-This installs both `clankerkeys` and `age-plugin-clankerkeys`. Releases before 0.3.0 aren't
+This installs both `clankerkeys` and `age-plugin-clankerkeys`. `--pin` makes even the first
+install accept only releases signed in this repository; `ps1_wkmmqsplmg45vefytbympmrndi` is
+clankerkeys' signer fingerprint, from `packslip pin` on the 0.3.0 release. Releases before 0.3.0 aren't
 signed; for those, download the archive for your platform from the
 [releases page](https://github.com/dtinth/clankerkeys/releases) and check it against
 `checksums.txt`.
