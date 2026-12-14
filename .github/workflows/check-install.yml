@@ -1,0 +1,42 @@
+name: Check packslip install
+
+# Installs a published release the way users do (`packslip install`), runs both
+# commands, and prints the packslip signer fingerprint. The release workflow calls
+# it after attaching the bundle; it can also be run by hand for any release.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version without the v, such as 0.3.0
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the v, such as 0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: packslip install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the release the way users do
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          .github/scripts/install-packslip.sh "$RUNNER_TEMP/packslip"
+          "$RUNNER_TEMP/packslip/packslip" install "github.com/$GITHUB_REPOSITORY" \
+            --version "$VERSION" --bin-dir "$RUNNER_TEMP/bin" 2>&1 | tee install.log
+          "$RUNNER_TEMP/bin/clankerkeys" version
+          "$RUNNER_TEMP/bin/age-plugin-clankerkeys" --version
+          fingerprint=$(grep -o 'ps1_[a-z0-9]*' install.log | head -1)
+          test -n "$fingerprint"
+          echo "::notice title=packslip signer fingerprint::$fingerprint"
+          echo "Signer fingerprint: \`$fingerprint\`" >> "$GITHUB_STEP_SUMMARY"
