@@ -114,3 +114,72 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Sign the release with packslip (https://packslip.dev) so `packslip install
+  # github.com/dtinth/clankerkeys` can verify it. The signing job only reads the
+  # release; a separate job with write access attaches the bundle.
+  packslip:
+    name: Sign with packslip
+    needs: [release-please, binaries]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Download release assets; cannot change the release.
+      id-token: write # Sign with this workflow's identity.
+      attestations: write # Attest the downloaded archives.
+    steps:
+      - uses: jdx/packslip@512beebdbf8d4ecd2e60b4b4376909abcb49c609 # v1.12.0
+        id: packslip
+        with:
+          tag: ${{ needs.release-please.outputs.tag_name }}
+          download: clankerkeys_*.tar.gz
+          bin: clankerkeys age-plugin-clankerkeys
+          upload: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packslip-bundle
+          path: ${{ steps.packslip.outputs.bundle }}
+          if-no-files-found: error
+
+  publish-packslip:
+    name: Attach the packslip bundle
+    needs: [release-please, packslip]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Upload the bundle to the release.
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: packslip-bundle
+          path: packslip
+      - name: Upload the signed bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          test -f packslip/packslip.sigstore.json
+          gh release upload "$TAG" packslip/packslip.sigstore.json --repo "$GITHUB_REPOSITORY" --clobber
+
+  verify-install:
+    name: Check packslip install
+    needs: [release-please, publish-packslip]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - name: Install the release the way users do
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          .github/scripts/install-packslip.sh "$RUNNER_TEMP/packslip"
+          packslip install "github.com/$GITHUB_REPOSITORY" --version "$VERSION" \
+            --bin-dir "$RUNNER_TEMP/bin" 2>&1 | tee install.log
+          "$RUNNER_TEMP/bin/clankerkeys" version
+          "$RUNNER_TEMP/bin/age-plugin-clankerkeys" --version
+          fingerprint=$(grep -o 'ps1_[a-z0-9]*' install.log | head -1)
+          test -n "$fingerprint"
+          echo "::notice title=packslip signer fingerprint::$fingerprint"
+          echo "Signer fingerprint: \`$fingerprint\`" >> "$GITHUB_STEP_SUMMARY"

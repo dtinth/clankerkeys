@@ -71,6 +71,8 @@ When you add or change a feature, update its row. A row without a test is a bug.
 | One container: migrate on start, gunicorn, static files from whitenoise, `/healthz` | `Dockerfile`, `docker-entrypoint.sh` | `test_healthz`; CI e2e runs against the built image |
 | SQLite in WAL mode on the `/data` volume | `settings.py` | CI e2e |
 | Releases: release-please opens a release PR from conventional commits; merging it tags, then the same run pushes the multi-arch image and attaches binaries | `release-please-config.json`, `.github/workflows/release.yml` | CI checks PR titles; the release run tests Go and runs the Linux binary |
+| Signed install: the release run signs the archives with packslip (signing job has read-only release access; a separate job uploads `packslip.sigstore.json`), so `packslip install github.com/dtinth/clankerkeys` installs both commands | `.github/workflows/release.yml`, `.github/scripts/install-packslip.sh` | The release run's "Check packslip install" job installs the new release with packslip, runs both commands and prints the signer fingerprint |
+| fnox in CI comes from jdx/fnox's signed release via `packslip install`, not a source build | `.github/workflows/ci.yml` | e2e job |
 
 ## Known limits
 

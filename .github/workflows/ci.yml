@@ -84,15 +84,16 @@ jobs:
           mkdir -p bin
           go build -o bin/clankerkeys ./cmd/clankerkeys
           go build -o bin/age-plugin-clankerkeys ./cmd/age-plugin-clankerkeys
-      - name: Install age and fnox
+      - name: Install age, packslip and fnox
         run: |
           sudo apt-get update && sudo apt-get install -y age
-          mkdir -p tools
-          curl -fsSL "https://github.com/jdx/fnox/releases/download/v${FNOX_VERSION}/fnox-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C tools
-          FNOX=$(find tools -type f -name fnox | head -1)
-          chmod +x "$FNOX"
-          echo "FNOX=$PWD/$FNOX" >> "$GITHUB_ENV"
-          "$FNOX" --version
+          .github/scripts/install-packslip.sh "$RUNNER_TEMP/packslip"
+          # fnox publishes a signed packslip, so this is jdx/fnox's own prebuilt binary,
+          # checked against its release bundle.
+          "$RUNNER_TEMP/packslip/packslip" install github.com/jdx/fnox \
+            --version "$FNOX_VERSION" --bin-dir "$RUNNER_TEMP/bin"
+          echo "FNOX=$RUNNER_TEMP/bin/fnox" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/bin/fnox" --version
       - name: Install e2e dependencies
         working-directory: e2e
         run: |

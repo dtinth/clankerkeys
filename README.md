@@ -137,8 +137,19 @@ or stop the container first. Keep the master key in a different place from the b
 
 ## Use it from an agent
 
-Download `clankerkeys` and `age-plugin-clankerkeys` for your platform from the
-[releases page](https://github.com/dtinth/clankerkeys/releases) and put both on `PATH`.
+Install [packslip](https://packslip.dev/docs/install/), then install fnox and clankerkeys
+with it. packslip checks that each release was signed by its own repository's release
+workflow and puts the commands in `~/.local/bin`:
+
+```sh
+packslip install github.com/jdx/fnox
+packslip install github.com/dtinth/clankerkeys
+```
+
+This installs both `clankerkeys` and `age-plugin-clankerkeys`. Releases before 0.3.0 aren't
+signed; for those, download the archive for your platform from the
+[releases page](https://github.com/dtinth/clankerkeys/releases) and check it against
+`checksums.txt`.
 
 ### Set up a project (once)
 
@@ -189,8 +200,9 @@ arguments for the full usage. When access is missing, the plugin's error says wh
 Releases: PRs are squash-merged with a [conventional commit](https://www.conventionalcommits.org)
 title (`feat: …`, `fix: …`), which CI checks. [release-please](https://github.com/googleapis/release-please)
 keeps a release PR open that bumps `version.txt` and `CHANGELOG.md`. Merging it creates
-the `vX.Y.Z` tag and GitHub release, and the same workflow pushes the image and attaches
-the binaries. Nobody pushes tags by hand.
+the `vX.Y.Z` tag and GitHub release, and the same workflow pushes the image, attaches
+the binaries, signs them with [packslip](https://packslip.dev) (`packslip.sigstore.json`)
+and then installs the release with `packslip install` to check it. Nobody pushes tags by hand.
 
 ## License
 
