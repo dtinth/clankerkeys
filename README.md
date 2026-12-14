@@ -70,6 +70,10 @@ directory must be writable by that uid (`chown 10001 ./data`).
 | --- | --- | --- | --- |
 | `CLANKERKEYS_MASTER_KEY` | yes | | 32 random bytes in base64. Encrypts the keyrings' private keys and derives Django's `SECRET_KEY`. |
 | `CLANKERKEYS_PUBLIC_URL` | yes | | The URL people and agents use, such as `https://keys.example.com`. Used for approval links, allowed hosts and CSRF. |
+| `CLANKERKEYS_GITHUB_CLIENT_ID` | for GitHub sign-in | | Client ID of your GitHub OAuth app. |
+| `CLANKERKEYS_GITHUB_CLIENT_SECRET` | for GitHub sign-in | | Client secret of that app. |
+| `CLANKERKEYS_ADMIN_GITHUB_USERS` | for GitHub sign-in | | GitHub usernames allowed to sign in, comma-separated, such as `dtinth`. They become superusers. |
+| `CLANKERKEYS_ALLOW_PASSWORD_LOGIN` | no | `0` | Set `1` to keep password sign-in while GitHub sign-in is set up, as a fallback. Without GitHub, password sign-in is always on. |
 | `CLANKERKEYS_ALLOWED_HOSTS` | no | | Extra host names, comma-separated. |
 | `CLANKERKEYS_DB_PATH` | no | `/data/clankerkeys.sqlite3` | Where the SQLite database lives. |
 | `CLANKERKEYS_SESSION_IDLE_DAYS` | no | `90` | A session unused this long is refused and deleted. |
@@ -79,14 +83,33 @@ directory must be writable by that uid (`chown 10001 ./data`).
 
 `GET /healthz` returns `ok`; the image's Docker health check uses it.
 
-### 3. Create an admin user
+### 3. Set up admin sign-in with GitHub
+
+1. On GitHub, open Settings → Developer settings → OAuth Apps → New OAuth App.
+2. Set **Homepage URL** to your `CLANKERKEYS_PUBLIC_URL`, and
+   **Authorization callback URL** to `CLANKERKEYS_PUBLIC_URL` followed by
+   `/accounts/github/login/callback/`, such as
+   `https://keys.example.com/accounts/github/login/callback/`.
+3. Make a client secret, and set `CLANKERKEYS_GITHUB_CLIENT_ID`,
+   `CLANKERKEYS_GITHUB_CLIENT_SECRET` and `CLANKERKEYS_ADMIN_GITHUB_USERS` on the container.
+
+Open `/admin/` and choose "Sign in with GitHub". Only the listed GitHub usernames get in,
+and they become superusers. Accounts are linked by GitHub's numeric id, so renaming a
+GitHub account keeps its admin user (update the list with the new name). Taking a name
+off the list signs that person out on their next request. Sign-ins and refusals are in
+the audit log.
+
+While GitHub sign-in is set up, password sign-in is off, and password users are signed
+out. To keep it as a fallback, set `CLANKERKEYS_ALLOW_PASSWORD_LOGIN=1` and create a
+password user:
 
 ```sh
 docker exec -it clankerkeys python manage.py createsuperuser
 ```
 
-Sign in at `/admin/`. Pending requests are listed at `/approve/`. A staff user who isn't
-a superuser needs the "Can approve or deny session access requests" permission.
+Without the GitHub settings, password sign-in is the only way in, so create a user as above.
+
+Pending requests are listed at `/approve/`.
 
 ### 4. Create a keyring and a client
 

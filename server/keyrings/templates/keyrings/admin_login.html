@@ -1,0 +1,8 @@
+{% extends "admin/login.html" %}
+{% block content %}
+{% if github_enabled %}
+<p><a class="button" data-testid="github-sign-in" href="{% url 'github_login' %}{% if github_next %}?next={{ github_next|urlencode }}{% endif %}">Sign in with GitHub</a></p>
+<p>Or with a password:</p>
+{% endif %}
+{{ block.super }}
+{% endblock %}

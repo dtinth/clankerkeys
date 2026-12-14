@@ -4,7 +4,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .api import audit
-from .models import AuditEvent, Client, Keyring, Session
+from .models import AuditEvent, Client, GitHubAccount, Keyring, Session
 
 
 @admin.register(Keyring)
@@ -148,4 +148,18 @@ class AuditEventAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(GitHubAccount)
+class GitHubAccountAdmin(admin.ModelAdmin):
+    """Who has signed in with GitHub. Access is set by CLANKERKEYS_ADMIN_GITHUB_USERS."""
+
+    list_display = ["login", "github_id", "user", "last_signed_in_at"]
+    readonly_fields = ["user", "github_id", "login", "last_signed_in_at"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False

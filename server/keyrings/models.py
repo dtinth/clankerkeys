@@ -143,6 +143,8 @@ class AuditEvent(models.Model):
         SESSION_REVOKED = "session_revoked"
         SESSION_EXPIRED = "session_expired"
         UNWRAP = "unwrap"
+        SIGNED_IN = "signed_in"
+        SIGN_IN_REFUSED = "sign_in_refused"
 
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     kind = models.CharField(max_length=32, choices=Kind.choices)
@@ -159,3 +161,20 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M:%S} {self.kind} {self.outcome}"
+
+
+class GitHubAccount(models.Model):
+    """Links an admin user to a GitHub account, by GitHub's numeric id."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="github_account"
+    )
+    github_id = models.BigIntegerField(unique=True)
+    login = models.CharField(max_length=100, help_text="GitHub username at the last sign-in.")
+    last_signed_in_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "GitHub account"
+
+    def __str__(self):
+        return self.login

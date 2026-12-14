@@ -34,6 +34,18 @@ When you add or change a feature, update its row. A row without a test is a bug.
 | Revoke in admin or with `revoke_session` | `admin.SessionAdmin.revoke`, `management/commands/revoke_session.py` | `test_api.py::test_revoked`; e2e `test_revoked_session` |
 | Sessions unused for 90 days are refused and deleted; others are purged on the way | `Session.is_stale`, `api.purge_stale_sessions` | `test_stale_session_is_refused_and_deleted`, `test_used_session_stays_fresh`, `test_purge_deletes_other_stale_sessions`; e2e `test_stale_session_is_refused_and_deleted` |
 
+## Admin sign-in
+
+| Feature | Code | Tests |
+| --- | --- | --- |
+| Sign in with GitHub; only `CLANKERKEYS_ADMIN_GITHUB_USERS` (any case) get in, as superusers | `keyrings/github_auth.py` | `test_github_auth.py::test_listed_github_user_signs_in_as_superuser`, `test_unlisted_github_user_is_refused`, `test_username_match_ignores_case` |
+| Linked by GitHub's numeric id, so a rename keeps the same user | `github_auth._user_for`, `models.GitHubAccount` | `test_same_github_id_keeps_the_same_user_after_a_rename` |
+| OAuth state checked once per sign-in; bad codes refused; `next` stays on this site | `github_auth.github_start` / `github_callback` | `test_wrong_state_is_refused`, `test_callback_without_starting_is_refused`, `test_bad_code_is_refused`, `test_next_cannot_leave_the_site` |
+| Removing a name from the list signs them out on the next request | `github_auth.AdminSignInPolicyMiddleware` | `test_removed_user_is_signed_out_on_next_request` |
+| Password sign-in is off while GitHub is set up, unless `CLANKERKEYS_ALLOW_PASSWORD_LOGIN=1`; always on without GitHub | `github_auth.login_page`, middleware | `test_password_sign_in_is_off_while_github_is_set_up`, `test_password_user_is_signed_out_once_github_is_set_up`, `test_password_sign_in_can_be_kept_as_a_fallback`, `test_without_github_password_sign_in_works` |
+| Sign-ins and refusals are audit events | `github_auth.github_callback` | same tests check the events |
+| Half-set GitHub settings stop the server; an empty user list warns | `keyrings/checks.py` | `test_system_checks` |
+
 ## Keeping secrets secret
 
 | Feature | Code | Tests |
@@ -66,3 +78,4 @@ When you add or change a feature, update its row. A row without a test is a bug.
 - Only classic X25519 age recipients are supported (no post-quantum or SSH recipients).
 - One master key; rotating it isn't built in yet.
 - Approval is by a person on the web page; there is no notification when a request arrives.
+- GitHub sign-in is tested with GitHub's two endpoints faked; CI can't sign in to real GitHub.

@@ -1,0 +1,8 @@
+{% extends "keyrings/base.html" %}
+{% block title %}Sign in · clankerkeys{% endblock %}
+{% block content %}
+<h1>Sign in to clankerkeys</h1>
+{% if error %}<p class="status" data-testid="sign-in-error">{{ error }}</p>{% endif %}
+<p><a class="button-link" data-testid="github-sign-in" href="{% url 'github_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with GitHub</a></p>
+<p class="note">Only GitHub accounts this server lists can sign in.</p>
+{% endblock %}
