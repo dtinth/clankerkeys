@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/dtinth/clankerkeys/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* publish the CLI and plugin with packslip ([#6](https://github.com/dtinth/clankerkeys/issues/6)) ([cdcaf52](https://github.com/dtinth/clankerkeys/commit/cdcaf52f0b783b3b88787a29a37203dbd6b39c73))
+
 ## [0.2.0](https://github.com/dtinth/clankerkeys/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
