@@ -14,6 +14,7 @@ import (
 var allowedExposures = map[string][]string{
 	"ExposeForAge":         {"cmd/age-plugin-clankerkeys/main.go"},
 	"ExposeForHeader":      {"internal/api/client.go"},
+	"ExposeForRequestBody": {"internal/api/client.go"},
 	"ExposeForStorage":     {"internal/session/session.go"},
 	"ExposeSeedForStorage": {"internal/session/session.go"},
 }

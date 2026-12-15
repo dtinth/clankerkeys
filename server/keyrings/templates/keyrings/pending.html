@@ -4,11 +4,11 @@
 <h1>Pending access requests</h1>
 {% if sessions %}
 <table>
-  <tr><th>Requested</th><th>Client</th><th>Keyring</th><th>Code</th></tr>
+  <tr><th>Requested</th><th>Asked by</th><th>Keyring</th><th>Code</th></tr>
   {% for s in sessions %}
   <tr>
     <td><a href="{% url 'approve' s.id %}">{{ s.created_at|date:"Y-m-d H:i" }}</a></td>
-    <td>{{ s.client.name }}</td><td>{{ s.keyring.name }}</td><td><code>{{ s.verification_code }}</code></td>
+    <td>{{ s.requester_name }}</td><td>{{ s.keyring.name }}</td><td>{% if s.awaiting_pickup %}not picked up yet{% else %}<code>{{ s.verification_code }}</code>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

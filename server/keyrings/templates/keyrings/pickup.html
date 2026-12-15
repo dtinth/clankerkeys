@@ -1,0 +1,10 @@
+{% extends "keyrings/base.html" %}
+{% block title %}Pickup link · clankerkeys{% endblock %}
+{% block content %}
+<h1>This link is for the clankerkeys CLI</h1>
+<p>A pickup link lets an agent's machine claim an access request. Run it with the CLI,
+on the machine that will decrypt:</p>
+<pre><code>clankerkeys pickup '&lt;the whole link&gt;'</code></pre>
+<p class="note">Opening it in a browser does nothing; the code after the <code>#</code> is never
+sent to this server. The link works once and expires after a day.</p>
+{% endblock %}

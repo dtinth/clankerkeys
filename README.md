@@ -28,6 +28,7 @@ so AI agents can decrypt the secrets they need without ever holding a private ke
 | --- | --- | --- |
 | Keyring | An X25519 key pair. Its public half is an `age1…` recipient. | You, in Django admin or with `create_keyring` |
 | Client | One per machine or environment that may ask for access, such as a Claude Code cloud environment. Its credential can only ask for access, never decrypt. | You, in Django admin or with `create_client` |
+| Connector | Claude, signed in to this server with OAuth as a [custom connector](#connect-claude-as-a-connector). It can ask for access (it gets two links back), but it can't decrypt or approve. | You, by adding the connector in Claude and pressing Allow |
 | Session | One agent's access to one keyring. The CLI makes a fresh Ed25519 key, you approve the request, and every unwrap after that must be signed with that key. | The agent asks; you approve or deny |
 
 A session ends when you deny or revoke it, or when it goes unused for 90 days.
@@ -74,6 +75,8 @@ directory must be writable by that uid (`chown 10001 ./data`).
 | `CLANKERKEYS_GITHUB_CLIENT_SECRET` | for GitHub sign-in | | Client secret of that app. |
 | `CLANKERKEYS_ADMIN_GITHUB_USERS` | for GitHub sign-in | | GitHub usernames allowed to sign in, comma-separated, such as `dtinth`. They become superusers. |
 | `CLANKERKEYS_ALLOW_PASSWORD_LOGIN` | no | `0` | Set `1` to keep password sign-in while GitHub sign-in is set up, as a fallback. Without GitHub, password sign-in is always on. |
+| `CLANKERKEYS_OAUTH_REDIRECT_URIS` | no | `https://claude.ai/api/mcp/auth_callback` | Where the [connector](#connect-claude-as-a-connector) sign-in may send its code, comma-separated. Anything else is refused. |
+| `CLANKERKEYS_OAUTH_ALLOW_LOOPBACK` | no | `0` | Set `1` to also allow `http://localhost:PORT/…` and `http://127.0.0.1:PORT/…` callbacks, as Claude Code uses for its own MCP sign-in. |
 | `CLANKERKEYS_ALLOWED_HOSTS` | no | | Extra host names, comma-separated. |
 | `CLANKERKEYS_DB_PATH` | no | `/data/clankerkeys.sqlite3` | Where the SQLite database lives. |
 | `CLANKERKEYS_SESSION_IDLE_DAYS` | no | `90` | A session unused this long is refused and deleted. |
@@ -187,8 +190,48 @@ the code on the page matches, and press Approve. The session is saved under
 `~/.local/state/clankerkeys/sessions/` (mode 0600). After that, `fnox get`, `fnox exec`
 and plain `age -d -i my-project.identity` work.
 
-Other commands: `clankerkeys status`, `wait`, `forget`. Run `clankerkeys` with no
+Other commands: `clankerkeys status`, `wait`, `forget`, `pickup`. Run `clankerkeys` with no
 arguments for the full usage. When access is missing, the plugin's error says what to run.
+
+## Connect Claude as a connector
+
+When the agent's environment can't hold a client credential (for example a Claude
+session where you can allow hosts but not set environment variables or network secrets),
+let Claude ask for access through an MCP connector instead. The connector replaces the
+client credential; the CLI and plugin still talk to the server for every unwrap, so the
+session needs network access to it.
+
+1. In Claude, add a custom connector with the URL `https://keys.example.com/mcp`
+   (your `CLANKERKEYS_PUBLIC_URL` plus `/mcp`). Claude registers itself, sends you to
+   this server's consent page (sign in with GitHub first), and you press **Allow**.
+2. In a session, Claude calls the `request_access` tool with a keyring name and a reason.
+   It gets two links back, and no secret:
+   - an **approve link** for you, and
+   - a **pickup link**, `https://keys.example.com/pickup#ckp_…`, for the CLI.
+3. Claude runs `clankerkeys pickup 'https://keys.example.com/pickup#ckp_…'` on the machine
+   that will decrypt. That makes a fresh session key, claims the request with it and prints
+   the verification code. No client credential is needed: the pickup link is the
+   credential. It works once and expires 15 minutes after the request.
+4. Open the approve link, check the verification code matches, and press Approve. The page
+   can't approve anything before the pickup, because until then there is no key to approve.
+
+After that, `fnox get` and `age -d` work as with `clankerkeys request`. The connector also
+has a `list_keyrings` tool. To cut a connector off, use the **Turn off selected
+connectors** action in Django admin (Connectors); its tokens stop working and so do the
+sessions it asked for.
+
+The pickup link sits in the conversation, so treat it as a short-lived secret: once the
+CLI has used it, it is worthless, and you still check the verification code before you
+approve.
+
+The hosts a sandboxed session needs to reach:
+
+| Host | For |
+| --- | --- |
+| your server, such as `keys.example.com` | `clankerkeys pickup`, `wait` and every unwrap |
+| `github.com`, `api.github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | downloading packslip and the clankerkeys and fnox releases |
+| `packslip.sh`, `packslip.dev` | packslip's install script, if you use it |
+| `tuf-repo-cdn.sigstore.dev` | packslip's signature check (Sigstore's trusted root) |
 
 ## Develop
 

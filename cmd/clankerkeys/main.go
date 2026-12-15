@@ -13,6 +13,7 @@ import (
 
 	"github.com/dtinth/clankerkeys/internal/api"
 	"github.com/dtinth/clankerkeys/internal/identity"
+	"github.com/dtinth/clankerkeys/internal/pickup"
 	"github.com/dtinth/clankerkeys/internal/protocol"
 	"github.com/dtinth/clankerkeys/internal/session"
 )
@@ -25,6 +26,9 @@ Usage:
   clankerkeys identity  --url URL --keyring NAME          print an age identity line
   clankerkeys recipient TARGET                            print the keyring's age1... recipient
   clankerkeys request   TARGET --reason TEXT [--no-wait] [--new] [--timeout 15m]
+  clankerkeys pickup    PICKUP_URL [--identity FILE] [--no-wait] [--timeout 15m]
+                                                          claim a request made through
+                                                          the MCP connector
   clankerkeys wait      TARGET [--timeout 15m]            wait for approval
   clankerkeys status    [TARGET]                          show saved sessions
   clankerkeys forget    TARGET                            delete the saved session
@@ -32,6 +36,11 @@ Usage:
 
 TARGET is either --identity FILE (an identity file with an AGE-PLUGIN-CLANKERKEYS-1
 line) or --url URL --keyring NAME.
+
+PICKUP_URL is the https://SERVER/pickup#ckp_... link the request_access tool of the
+clankerkeys MCP connector returns. It is the only credential pickup needs (no client
+credential), works once, and expires 15 minutes after the request. With --identity,
+pickup checks that the link is for that identity's keyring and server.
 
 Environment:
   CLANKERKEYS_CLIENT_CREDENTIAL  sent as "Authorization: Bearer ..." (leave unset when
@@ -140,6 +149,24 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		return request(t, *reason, !*noWait, *fresh, *timeout, stdout)
+	case "pickup":
+		noWait := fs.Bool("no-wait", false, "print the approval link and exit")
+		timeout := fs.Duration("timeout", 15*time.Minute, "how long to wait for approval")
+		// Accept the link before or after the flags.
+		var link string
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			link, args = args[0], args[1:]
+		}
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if link == "" && fs.NArg() > 0 {
+			link = fs.Arg(0)
+		}
+		if link == "" {
+			return errors.New("give the pickup link: clankerkeys pickup 'https://SERVER/pickup#ckp_...'")
+		}
+		return claim(link, *target.identityFile, !*noWait, *timeout, stdout)
 	case "wait":
 		timeout := fs.Duration("timeout", 15*time.Minute, "how long to wait for approval")
 		if err := fs.Parse(args); err != nil {
@@ -179,7 +206,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 func noSession(t identity.Target, err error) error {
 	if errors.Is(err, session.ErrNotFound) {
-		return fmt.Errorf("no saved session for keyring %q at %s: run clankerkeys request first",
+		return fmt.Errorf("no saved session for keyring %q at %s: run clankerkeys request (or clankerkeys pickup) first",
 			t.Keyring, t.URL)
 	}
 	return err
@@ -218,6 +245,63 @@ func request(t identity.Target, reason string, doWait, fresh bool, timeout time.
 	}
 	if info.VerificationCode != protocol.VerificationCode(key.Public()) {
 		return errors.New("server returned a verification code that does not match this session key")
+	}
+	sess := session.Session{Target: t, SessionID: info.SessionID, Token: token, Key: key,
+		VerificationCode: info.VerificationCode, CreatedAt: time.Now().UTC()}
+	if _, err := session.Save(sess); err != nil {
+		return err
+	}
+	printPending(out, info)
+	if !doWait {
+		return nil
+	}
+	return wait(sess, timeout, out)
+}
+
+func claim(raw, identityFile string, doWait bool, timeout time.Duration, out io.Writer) error {
+	link, err := pickup.Parse(raw)
+	if err != nil {
+		return err
+	}
+	var want *identity.Target
+	if identityFile != "" {
+		t, err := identity.ReadFile(identityFile)
+		if err != nil {
+			return err
+		}
+		t = t.WithURLOverride()
+		if t.URL != link.ServerURL {
+			return fmt.Errorf("the pickup link is for %s, but %s points at %s", link.ServerURL, identityFile, t.URL)
+		}
+		want = &t
+	}
+	key, err := protocol.GenerateSigningKey()
+	if err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	info, token, err := api.New(link.ServerURL).Pickup(key, link.Code, host)
+	if err != nil {
+		switch {
+		case api.IsCode(err, "pickup_used"), api.IsCode(err, "pickup_expired"),
+			api.IsCode(err, "invalid_pickup_code"), api.IsCode(err, "session_denied"),
+			api.IsCode(err, "session_revoked"):
+			return exitError{2, err.Error() + " (the request_access tool makes a new request)"}
+		}
+		return err
+	}
+	if info.VerificationCode != protocol.VerificationCode(key.Public()) {
+		return errors.New("server returned a verification code that does not match this session key")
+	}
+	t, err := identity.New(info.Keyring, link.ServerURL)
+	if err != nil {
+		return err
+	}
+	if want != nil && want.Keyring != t.Keyring {
+		// Claimed, but not for the keyring this identity needs: keep it anyway, under its
+		// own keyring, and say so.
+		fmt.Fprintf(out, "Note: this request is for keyring %q, but %s uses keyring %q.\n",
+			t.Keyring, identityFile, want.Keyring)
 	}
 	sess := session.Session{Target: t, SessionID: info.SessionID, Token: token, Key: key,
 		VerificationCode: info.VerificationCode, CreatedAt: time.Now().UTC()}

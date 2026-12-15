@@ -1,0 +1,25 @@
+{% extends "keyrings/base.html" %}
+{% block title %}Connect {{ client }} · clankerkeys{% endblock %}
+{% block content %}
+<h1>Let “{{ client }}” ask for keyring access?</h1>
+<dl>
+  <dt>Connector</dt><dd data-testid="client-name">{{ client }}</dd>
+  <dt>Sends you back to</dt><dd><code data-testid="redirect-host">{{ redirect_host }}</code></dd>
+  <dt>Signed in as</dt><dd>{{ request.user.get_username }}</dd>
+</dl>
+{% if loopback %}
+<p class="warning">This sends access to a program on the computer you're using
+(<code>{{ redirect_host }}</code>). Allow it only if you just started connecting from
+Claude Code on this computer.</p>
+{% endif %}
+<p class="note">With this connector, agents can list keyrings and ask for access to one.
+Each request still needs your approval on its own page, and the connector itself can't
+decrypt anything. You can turn it off in admin, under Connectors.</p>
+<form method="post" class="actions">
+  {% csrf_token %}
+  {% for name, value in fields.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  <button class="approve" name="action" value="allow">Allow</button>
+  <button class="deny" name="action" value="deny">Deny</button>
+</form>
+{% endblock %}

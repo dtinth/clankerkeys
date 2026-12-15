@@ -3,8 +3,8 @@
 //
 // age (or fnox's built-in age provider) runs it when an identity file holds an
 // AGE-PLUGIN-CLANKERKEYS-1... line. It sends only the file's X25519 recipient stanzas
-// to the server, signed with the session key that `clankerkeys request` saved, and
-// hands the returned file key back to age. The encrypted payload never leaves this
+// to the server, signed with the session key that `clankerkeys request` (or
+// `clankerkeys pickup`) saved, and hands the returned file key back to age. The encrypted payload never leaves this
 // machine. Encrypting needs no plugin: encrypt to the keyring's age1... recipient.
 package main
 
@@ -42,7 +42,8 @@ func (k keyringIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
 	sess, err := session.Load(t)
 	if errors.Is(err, session.ErrNotFound) {
 		return nil, fmt.Errorf("clankerkeys: no session for keyring %q at %s yet. "+
-			"Ask for access with: clankerkeys request --url %s --keyring %s --reason '<why you need it>'",
+			"Ask for access with: clankerkeys request --url %s --keyring %s --reason '<why you need it>' "+
+			"(or, through the MCP connector, call request_access and run clankerkeys pickup with its link)",
 			t.Keyring, t.URL, t.URL, t.Keyring)
 	} else if err != nil {
 		return nil, fmt.Errorf("clankerkeys: %w", err)

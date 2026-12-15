@@ -4,7 +4,15 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .api import audit
-from .models import AuditEvent, Client, GitHubAccount, Keyring, Session
+from .models import (
+    AuditEvent,
+    Client,
+    Connector,
+    GitHubAccount,
+    Keyring,
+    OAuthClient,
+    Session,
+)
 
 
 @admin.register(Keyring)
@@ -66,21 +74,23 @@ class ClientAdmin(admin.ModelAdmin):
 class SessionAdmin(admin.ModelAdmin):
     list_display = [
         "short_id",
-        "client",
+        "requester_name",
         "keyring",
         "status",
         "created_at",
         "last_used_at",
         "approval_link",
     ]
-    list_filter = ["status", "keyring", "client"]
+    list_filter = ["status", "keyring", "client", "connector"]
     search_fields = ["id", "reason", "label"]
     fields = [
         "id",
         "client",
+        "connector",
         "keyring",
         "status",
         "verification_code",
+        "picked_up_at",
         "reason",
         "label",
         "remote_addr",
@@ -105,7 +115,7 @@ class SessionAdmin(admin.ModelAdmin):
     @admin.action(description="Revoke selected sessions")
     def revoke(self, request, queryset):
         count = 0
-        for session in queryset.select_related("client", "keyring").exclude(
+        for session in queryset.select_related("client", "connector", "keyring").exclude(
             status=Session.Status.REVOKED
         ):
             session.status = Session.Status.REVOKED
@@ -163,3 +173,51 @@ class GitHubAccountAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(OAuthClient)
+class OAuthClientAdmin(admin.ModelAdmin):
+    """Clients that registered themselves. Registering alone gives no access."""
+
+    list_display = ["client_name", "client_id", "created_at", "remote_addr"]
+    readonly_fields = ["client_id", "client_name", "redirect_uris", "remote_addr", "created_at"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Connector)
+class ConnectorAdmin(admin.ModelAdmin):
+    """Connectors someone allowed. Turning one off stops its tokens and its sessions."""
+
+    list_display = ["name", "user", "is_active", "created_at", "last_used_at"]
+    list_filter = ["is_active"]
+    readonly_fields = ["oauth_client", "user", "scope", "is_active", "created_at", "last_used_at"]
+    actions = ["deactivate"]
+
+    def has_add_permission(self, request):
+        return False  # connectors are made by allowing one on the consent page
+
+    def has_change_permission(self, request, obj=None):
+        return False  # turn them off with the action
+
+    @admin.action(description="Turn off selected connectors (their sessions stop working)")
+    def deactivate(self, request, queryset):
+        count = 0
+        for connector in queryset.filter(is_active=True):
+            connector.is_active = False
+            connector.save(update_fields=["is_active"])
+            connector.tokens.all().delete()
+            audit(
+                AuditEvent.Kind.CONNECTOR_DEACTIVATED,
+                allowed=False,
+                outcome="deactivated",
+                request=request,
+                connector=connector,
+                actor=request.user.get_username(),
+            )
+            count += 1
+        messages.success(request, f"Turned off {count} connector(s).")

@@ -3,7 +3,7 @@ from django.contrib.auth.models import Permission, User
 
 from keyrings.models import Client, Keyring
 
-from .helpers import AgentSession
+from .helpers import AgentSession, ClaudeConnector
 
 
 @pytest.fixture
@@ -68,3 +68,21 @@ def approve(client, approver):
         return browser.get(f"/approve/{session_id}/")
 
     return decide
+
+
+@pytest.fixture
+def browser(approver):
+    """The approver's signed-in browser, with CSRF checks on."""
+    from django.test import Client as HttpClient
+
+    b = HttpClient(enforce_csrf_checks=True)
+    b.force_login(approver)
+    return b
+
+
+@pytest.fixture
+def claude(browser):
+    """Claude, connected as a connector that the approver allowed."""
+    from django.test import Client as HttpClient
+
+    return ClaudeConnector(HttpClient()).connect(browser)

@@ -144,6 +144,19 @@ func (c *Client) CreateSession(key protocol.SigningKey, keyring, reason, label s
 	return out.SessionInfo, secret.NewText(out.Token), err
 }
 
+// Pickup claims a request that a connector made, binding it to key. The pickup code
+// is the only credential: no client credential is needed, and it works once.
+func (c *Client) Pickup(key protocol.SigningKey, code secret.Text, label string) (SessionInfo, secret.Text, error) {
+	var out struct {
+		SessionInfo
+		Token string `json:"token"`
+	}
+	err := c.do("POST", "/v1/pickup", map[string]string{
+		"pickup_code": code.ExposeForRequestBody(), "public_key": key.PublicBase64(), "label": label,
+	}, &Signer{Key: key}, &out)
+	return out.SessionInfo, secret.NewText(out.Token), err
+}
+
 // Current returns the server's view of the signer's session.
 func (c *Client) Current(s Signer) (SessionInfo, error) {
 	var out SessionInfo

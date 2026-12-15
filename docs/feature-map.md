@@ -2,7 +2,8 @@
 
 Each feature, where it lives, and the tests that prove it. Server unit tests are in
 `server/keyrings/tests/`, Go tests sit next to their package, and end-to-end tests (real
-fnox, real plugin, real server in Docker) are in `e2e/test_e2e.py`.
+fnox, real plugin, real server in Docker) are in `e2e/test_e2e.py` and
+`e2e/test_e2e_connector.py`.
 
 When you add or change a feature, update its row. A row without a test is a bug.
 
@@ -33,6 +34,24 @@ When you add or change a feature, update its row. A row without a test is a bug.
 | Denied sessions are refused, CLI exits 2 | `views.unwrap`, `cmd/clankerkeys` | `test_api.py::test_denied`; e2e `test_denied_session` |
 | Revoke in admin or with `revoke_session` | `admin.SessionAdmin.revoke`, `management/commands/revoke_session.py` | `test_api.py::test_revoked`; e2e `test_revoked_session` |
 | Sessions unused for 90 days are refused and deleted; others are purged on the way | `Session.is_stale`, `api.purge_stale_sessions` | `test_stale_session_is_refused_and_deleted`, `test_used_session_stays_fresh`, `test_purge_deletes_other_stale_sessions`; e2e `test_stale_session_is_refused_and_deleted` |
+
+## MCP connector
+
+| Feature | Code | Tests |
+| --- | --- | --- |
+| OAuth discovery: protected resource and authorization server metadata; `/mcp` without a token answers 401 pointing at them | `keyrings/oauth.py` | `test_oauth.py::test_discovery_documents`, `test_mcp_without_a_token_points_to_the_metadata`, `test_mcp.py::test_mcp_needs_a_bearer_token` |
+| Dynamic client registration only for allowed redirect URIs (`CLANKERKEYS_OAUTH_REDIRECT_URIS`, loopback only when turned on) | `oauth.register`, `oauth.redirect_uri_allowed` | `test_only_allowed_redirect_uris_can_register`, `test_loopback_redirects_when_turned_on` |
+| Consent page: signed in, `approve_session` permission, CSRF; unknown client or redirect is shown as an error, never redirected | `oauth.authorize`, `templates/keyrings/oauth_consent.html` | `test_full_connect_flow`, `test_consent_needs_the_approve_permission`, `test_consent_post_needs_csrf`, `test_unknown_client_or_redirect_is_shown_not_redirected`, `test_bad_authorization_requests_go_back_with_an_error`, `test_deny_on_the_consent_page`; e2e `test_claude_connects_with_oauth` (screenshot) |
+| PKCE S256 required; codes work once, for their own client and redirect, for 10 minutes; a wrong verifier burns the code | `oauth.token` | `test_wrong_verifier_burns_the_code`, `test_code_works_once_and_expires`, `test_code_of_another_client_or_redirect_is_refused`, `test_unknown_client_at_the_token_endpoint` |
+| Access tokens (`ckat_…`, 1 hour) and rotating refresh tokens (`ckrt_…`), stored as hashes | `oauth._issue_tokens`, `models.OAuthToken` | `test_refresh_tokens_rotate`, `test_refresh_token_of_another_client_is_refused`, `test_expired_access_token` |
+| Turning a connector off in admin ends its tokens and its sessions | `admin.ConnectorAdmin.deactivate`, `api.authenticate_session` | `test_turned_off_connector_loses_its_tokens`, `test_mcp.py::test_turning_off_the_connector_stops_its_sessions`; e2e `test_turning_off_the_connector_stops_its_sessions` |
+| MCP over streamable HTTP (JSON responses): `initialize`, `ping`, `tools/list`, `tools/call`; notifications get 202; POST only; a foreign `Origin` is refused | `keyrings/mcp.py` | `test_mcp.py::test_initialize_lists_tools`, `test_notifications_get_202`, `test_unknown_method`, `test_get_is_not_allowed`, `test_foreign_origin_is_refused`, `test_bad_json` |
+| `request_access` returns an approve link and a one-time pickup link, never a token or key | `mcp.request_access` | `test_request_access_returns_two_links_and_no_secret`, `test_unknown_keyring_is_a_tool_error`, `test_reason_is_required`; e2e `test_request_access_returns_two_links` |
+| The pickup link is the only credential the CLI needs; it works once and expires 15 minutes after the request; the claim is signed by the new session key | `views.pickup`, `Session.pickup_expired`, `internal/pickup`, `clankerkeys pickup` | `test_full_flow_without_client_credential`, `test_pickup_works_once`, `test_pickup_expires_after_15_minutes`, `test_pickup_needs_a_signature_from_the_key`, `test_unknown_pickup_code`, `test_denied_before_pickup`, `internal/pickup/pickup_test.go`, `cmd/clankerkeys/pickup_test.go`; e2e `test_pickup_without_a_client_credential`, `test_pickup_link_works_once` |
+| The approval page can't approve before pickup; it waits and shows the verification code after | `views.approve`, `templates/keyrings/approve.html` | `test_full_flow_without_client_credential`, `test_picked_up_request_waits_longer_than_15_minutes`; e2e `test_request_access_returns_two_links`, `test_approve_and_decrypt` (screenshots) |
+| Connector sessions ignore any `Authorization` header; client sessions still need their credential | `api.authenticate_session` | `test_any_authorization_header_is_ignored_for_connector_sessions`, `test_client_sessions_still_need_their_credential` |
+| Unpicked requests, expired codes and tokens, and unused registrations are purged | `api.purge_stale_sessions`, `api.purge_expired_oauth` | `test_unpicked_requests_are_purged_after_15_minutes`, `test_unused_registrations_and_expired_tokens_are_purged` |
+| No pickup code, session token or access token in logs or the database | `Session.pickup_hash`, `OAuthToken.token_hash`, pickup code in the URL fragment | `test_request_access_returns_two_links_and_no_secret`; e2e `test_pickup_code_and_tokens_never_reach_logs_or_database` |
 
 ## Admin sign-in
 
