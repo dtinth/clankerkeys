@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/dtinth/clankerkeys/compare/v0.3.0...v0.4.0) (2026-12-15)
+
+
+### Features
+
+* let Claude ask for keyring access through an MCP connector ([#10](https://github.com/dtinth/clankerkeys/issues/10)) ([0144f1c](https://github.com/dtinth/clankerkeys/commit/0144f1c9099970fb43356c4b2f4059dd8767e2a6))
+
 ## [0.3.0](https://github.com/dtinth/clankerkeys/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 
