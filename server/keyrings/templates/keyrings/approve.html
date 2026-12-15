@@ -1,17 +1,30 @@
 {% extends "keyrings/base.html" %}
 {% block title %}Access request {{ session.short_id }} · clankerkeys{% endblock %}
+{% block head %}{% if session.awaiting_pickup and session.status == "pending" and not expired %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
 {% block content %}
 <h1>Give this session access to keyring “{{ session.keyring.name }}”?</h1>
 <dl>
-  <dt>Verification code</dt><dd class="code" data-testid="verification-code">{{ session.verification_code }}</dd>
+  <dt>Verification code</dt><dd class="code" data-testid="verification-code">{% if session.awaiting_pickup %}<span class="waiting">not picked up yet</span>{% else %}{{ session.verification_code }}{% endif %}</dd>
+  {% if session.connector %}
+  <dt>Asked through</dt><dd>{{ session.connector.oauth_client }} (connector {{ session.connector.pk }}, allowed by {{ session.connector.user.get_username }})</dd>
+  {% else %}
   <dt>Client</dt><dd>{{ session.client.name }}</dd>
+  {% endif %}
   <dt>Keyring</dt><dd>{{ session.keyring.name }}</dd>
   <dt>Session</dt><dd><code>{{ session.id }}</code>{% if session.label %} on <code>{{ session.label }}</code>{% endif %}</dd>
   <dt>Requested</dt><dd>{{ session.created_at|date:"Y-m-d H:i:s e" }}{% if session.remote_addr %} from {{ session.remote_addr }}{% endif %}</dd>
   <dt>Reason</dt><dd class="reason">{{ session.reason }}</dd>
   <dt>Status</dt><dd class="status" data-testid="status">{% if expired %}expired{% else %}{{ session.status }}{% endif %}{% if session.decided_by %} by {{ session.decided_by }} at {{ session.decided_at|date:"Y-m-d H:i:s e" }}{% endif %}</dd>
 </dl>
-{% if session.status == "pending" and not expired %}
+{% if session.status == "pending" and not expired and session.awaiting_pickup %}
+<p class="note" data-testid="awaiting-pickup">Waiting for the agent to run <code>clankerkeys pickup</code>.
+That binds this request to a key on its machine and shows the agent a verification code.
+This page refreshes by itself; you can approve once the code appears.</p>
+<form method="post" class="actions">
+  {% csrf_token %}
+  <button class="deny" name="action" value="deny">Deny</button>
+</form>
+{% elif session.status == "pending" and not expired %}
 <p class="note">Check that the code matches the one the agent showed you. Approving lets this
 one session unwrap secrets encrypted to “{{ session.keyring.name }}” until it is revoked or
 goes unused for {{ idle_days }} days.</p>

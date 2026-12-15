@@ -37,7 +37,7 @@ func (FileKey) MarshalJSON() ([]byte, error)   { return nil, errMarshal }
 func (FileKey) MarshalText() ([]byte, error)   { return nil, errMarshal }
 func (FileKey) MarshalBinary() ([]byte, error) { return nil, errMarshal }
 
-// Text is a secret string: a session token or a client credential.
+// Text is a secret string: a session token, a client credential or a pickup code.
 type Text struct{ s string }
 
 // NewText wraps s.
@@ -48,6 +48,9 @@ func (t Text) IsZero() bool { return t.s == "" }
 
 // ExposeForHeader returns the raw value, to put in an HTTP header.
 func (t Text) ExposeForHeader() string { return t.s }
+
+// ExposeForRequestBody returns the raw value, to send in a JSON request body.
+func (t Text) ExposeForRequestBody() string { return t.s }
 
 // ExposeForStorage returns the raw value, to write to the session file.
 func (t Text) ExposeForStorage() string { return t.s }

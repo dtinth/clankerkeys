@@ -21,7 +21,7 @@ from .api import (
     remote_addr,
     verify_request_signature,
 )
-from .models import AuditEvent, Keyring, Session
+from .models import AuditEvent, Keyring, Session, hash_secret
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,85 @@ def session_json(request, session: Session) -> dict:
     if session.status == Session.Status.PENDING:
         data["approve_url"] = approve_url(request, session)
     return data
+
+
+def pickup_page(request):
+    """Where a pickup link points. The code is in the fragment, so it never reaches us."""
+    if request.method != "GET":
+        return HttpResponse(status=405)
+    return render(request, "keyrings/pickup.html")
+
+
+@api_view
+@require_POST
+def pickup(request):
+    """The CLI binds a connector's request to its key and gets the session token.
+
+    The pickup code is the only credential (no client credential needed): it works
+    once, within PICKUP_SECONDS of the request, and only for a pending request. The
+    approval page can't approve a request until it has been picked up, so the person
+    approves the key whose verification code the agent shows them.
+    """
+    body = json_body(request)
+    code, label = body.get("pickup_code"), body.get("label", "")
+    if not isinstance(code, str) or not code:
+        raise ApiError(400, "bad_request", "pickup_code is required")
+    if not isinstance(label, str):
+        raise ApiError(400, "bad_request", "label must be a string")
+    try:
+        public_key = signing.parse_public_key(body.get("public_key", ""))
+    except (TypeError, ValueError) as e:
+        raise ApiError(400, "bad_request", str(e)) from e
+    verify_request_signature(request, public_key)
+    session = (
+        Session.objects.select_related("connector__oauth_client", "keyring")
+        .filter(pickup_hash=hash_secret(code.strip()))
+        .first()
+    )
+    if session is None:
+        raise ApiError(404, "invalid_pickup_code", "unknown pickup code")
+    if session.picked_up_at is not None:
+        audit(
+            AuditEvent.Kind.SESSION_PICKED_UP,
+            allowed=False,
+            outcome="pickup_used",
+            request=request,
+            session=session,
+        )
+        raise ApiError(
+            409,
+            "pickup_used",
+            "this pickup link was already used; ask for access again",
+        )
+    if session.status != Session.Status.PENDING:
+        raise ApiError(403, f"session_{session.status}", f"this request was {session.status}")
+    if session.is_stale():
+        raise ApiError(
+            410, "pickup_expired", "this pickup link expired after 15 minutes; ask for access again"
+        )
+    if not session.connector.is_active:
+        raise ApiError(401, "connector_inactive", "the connector that asked was turned off")
+    token = session.issue_token()
+    now = timezone.now()
+    # Only one pickup can win, even when two arrive at once.
+    won = Session.objects.filter(id=session.id, picked_up_at__isnull=True).update(
+        public_key=public_key,
+        token_hash=session.token_hash,
+        picked_up_at=now,
+        label=label[:200],
+        remote_addr=remote_addr(request),
+    )
+    if not won:
+        raise ApiError(409, "pickup_used", "this pickup link was already used")
+    session.refresh_from_db()
+    audit(
+        AuditEvent.Kind.SESSION_PICKED_UP,
+        allowed=True,
+        outcome="pending",
+        request=request,
+        session=session,
+    )
+    return JsonResponse({**session_json(request, session), "token": token}, status=201)
 
 
 @require_GET
@@ -123,8 +202,7 @@ def create_session(request):
 @api_view
 @require_GET
 def current_session(request):
-    client = authenticate_client(request)
-    session = authenticate_session(request, client)
+    session = authenticate_session(request)
     return JsonResponse(session_json(request, session))
 
 
@@ -141,10 +219,9 @@ def keyring_detail(request, name):
 @csrf_exempt
 @require_POST
 def unwrap(request, name):
-    client = session = None
+    session = None
     try:
-        client = authenticate_client(request)
-        session = authenticate_session(request, client)
+        session = authenticate_session(request)
         purge_stale_sessions()
         if session.status == Session.Status.PENDING:
             raise ApiError(
@@ -187,7 +264,6 @@ def unwrap(request, name):
             allowed=False,
             outcome=e.code,
             request=request,
-            client=client,
             keyring_name=name,
             session=session,
         )
@@ -198,9 +274,9 @@ def unwrap(request, name):
 @permission_required("keyrings.approve_session", raise_exception=True)
 @require_GET
 def pending_sessions(request):
-    sessions = Session.objects.select_related("client", "keyring").filter(
-        status=Session.Status.PENDING
-    )
+    sessions = Session.objects.select_related(
+        "client", "connector__oauth_client", "keyring"
+    ).filter(status=Session.Status.PENDING)
     return render(request, "keyrings/pending.html", {"sessions": sessions})
 
 
@@ -208,11 +284,17 @@ def pending_sessions(request):
 @permission_required("keyrings.approve_session", raise_exception=True)
 @require_http_methods(["GET", "POST"])
 def approve(request, session_id):
-    session = get_object_or_404(Session.objects.select_related("client", "keyring"), id=session_id)
+    session = get_object_or_404(
+        Session.objects.select_related("client", "connector__oauth_client", "keyring"),
+        id=session_id,
+    )
     expired = session.status == Session.Status.PENDING and session.is_stale()
     if request.method == "POST":
         action = request.POST.get("action")
         if session.status != Session.Status.PENDING or expired or action not in ("approve", "deny"):
+            return redirect("approve", session_id=session.id)
+        if action == "approve" and session.awaiting_pickup:
+            # Nothing to approve yet: no key is bound to this request.
             return redirect("approve", session_id=session.id)
         now = timezone.now()
         session.status = Session.Status.APPROVED if action == "approve" else Session.Status.DENIED

@@ -9,6 +9,10 @@ CLANKERKEYS_ALLOWED_HOSTS  Extra comma-separated host names (optional).
 CLANKERKEYS_DB_PATH      SQLite file path. Default /data/clankerkeys.sqlite3.
 CLANKERKEYS_SESSION_IDLE_DAYS  Sessions unused for this many days stop working. Default 90.
 CLANKERKEYS_TRUST_X_FORWARDED_PROTO  "1" (default) when behind a TLS-terminating proxy.
+CLANKERKEYS_OAUTH_REDIRECT_URIS  Redirect URIs an MCP client may register with, comma-
+                         separated. Default: Claude's https://claude.ai/api/mcp/auth_callback.
+CLANKERKEYS_OAUTH_ALLOW_LOOPBACK  "1" to also allow http://localhost:<port>/callback and
+                         http://127.0.0.1:<port>/callback (Claude Code). Default "0".
 CLANKERKEYS_DEBUG        "1" for local development only.
 """
 
@@ -52,6 +56,22 @@ ADMIN_GITHUB_USERS = [
     u.strip() for u in os.environ.get("CLANKERKEYS_ADMIN_GITHUB_USERS", "").split(",") if u.strip()
 ]
 ALLOW_PASSWORD_LOGIN = os.environ.get("CLANKERKEYS_ALLOW_PASSWORD_LOGIN") == "1"
+
+# The MCP endpoint and the OAuth server that guards it. Claude connects as an OAuth
+# client (RFC 7591 registration, PKCE). Tokens can only be sent to these redirect URIs.
+OAUTH_REDIRECT_URIS = [
+    u.strip()
+    for u in os.environ.get(
+        "CLANKERKEYS_OAUTH_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback"
+    ).split(",")
+    if u.strip()
+]
+OAUTH_ALLOW_LOOPBACK = os.environ.get("CLANKERKEYS_OAUTH_ALLOW_LOOPBACK") == "1"
+OAUTH_CODE_SECONDS = 600
+# A connector's pickup link works once, within this many seconds of the request.
+PICKUP_SECONDS = 900
+OAUTH_ACCESS_TOKEN_SECONDS = 3600
+VERSION = os.environ.get("CLANKERKEYS_VERSION", "dev")
 
 SESSION_IDLE_DAYS = int(os.environ.get("CLANKERKEYS_SESSION_IDLE_DAYS", "90"))
 PENDING_SESSION_HOURS = 24

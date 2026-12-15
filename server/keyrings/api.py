@@ -35,13 +35,23 @@ def remote_addr(request) -> str:
 
 
 def audit(
-    kind, *, allowed, outcome, request=None, client=None, keyring_name="", session=None, actor=""
+    kind,
+    *,
+    allowed,
+    outcome,
+    request=None,
+    client=None,
+    connector=None,
+    keyring_name="",
+    session=None,
+    actor="",
 ):
+    requester = client or connector
     AuditEvent.objects.create(
         kind=kind,
         allowed=allowed,
         outcome=outcome,
-        client_name=client.name if client else (session.client.name if session else ""),
+        client_name=requester.name if requester else (session.requester_name if session else ""),
         keyring_name=keyring_name or (session.keyring.name if session else ""),
         session_ref=str(session.id) if session else "",
         actor=actor,
@@ -86,22 +96,42 @@ def verify_request_signature(request, public_key: bytes) -> None:
         raise ApiError(401, "bad_signature", "request signature does not match the session key")
 
 
-def authenticate_session(request, client: Client) -> Session:
+def authenticate_session(request) -> Session:
+    """Find the session of a signed request.
+
+    A session a Client asked for also needs that client's credential. A session a
+    Connector asked for needs none (the agent never has one), but its connector must
+    still be active. Either way the request must be signed with the session's key.
+    """
     token = request.META.get(SESSION_HEADER, "")
     if not token:
         raise ApiError(
-            401, "missing_session_token", "no session token: run `clankerkeys request` first"
+            401,
+            "missing_session_token",
+            "no session token: run `clankerkeys request` or `clankerkeys pickup` first",
         )
     session = (
-        Session.objects.select_related("client", "keyring")
+        Session.objects.select_related("client", "connector__oauth_client", "keyring")
         .filter(token_hash=hash_secret(token.strip()))
         .first()
     )
-    if session is None or session.client_id != client.id:
+    if session is None:
         raise ApiError(
             401,
             "invalid_session_token",
             "unknown session token (it may have expired or been deleted)",
+        )
+    if session.client_id is not None:
+        client = authenticate_client(request)
+        if session.client_id != client.id:
+            raise ApiError(
+                401,
+                "invalid_session_token",
+                "unknown session token (it may have expired or been deleted)",
+            )
+    elif not session.connector.is_active:
+        raise ApiError(
+            401, "connector_inactive", "the connector that asked for this session was turned off"
         )
     verify_request_signature(request, bytes(session.public_key))
     if session.is_stale():
@@ -134,17 +164,37 @@ def purge_stale_sessions(force: bool = False) -> int:
     now = timezone.now()
     pending_cutoff = now - timezone.timedelta(hours=settings.PENDING_SESSION_HOURS)
     idle_cutoff = now - timezone.timedelta(days=settings.SESSION_IDLE_DAYS)
-    stale = Session.objects.select_related("client", "keyring").filter(
-        status=Session.Status.PENDING, created_at__lt=pending_cutoff
-    ) | Session.objects.select_related("client", "keyring").exclude(
-        status=Session.Status.PENDING
-    ).filter(last_used_at__lt=idle_cutoff)
+    stale = (
+        Session.objects.select_related("client", "keyring").filter(
+            status=Session.Status.PENDING, created_at__lt=pending_cutoff
+        )
+        | Session.objects.select_related("client", "keyring")
+        .exclude(status=Session.Status.PENDING)
+        .filter(last_used_at__lt=idle_cutoff)
+        | Session.objects.select_related("client", "keyring").filter(
+            connector__isnull=False,
+            public_key__isnull=True,
+            created_at__lt=now - timezone.timedelta(seconds=settings.PICKUP_SECONDS),
+        )
+    )
     count = 0
     with transaction.atomic():
         for session in stale:
             audit(AuditEvent.Kind.SESSION_EXPIRED, allowed=False, outcome="purged", session=session)
             session.delete()
             count += 1
+    purge_expired_oauth(now)
     if count:
         logger.info("deleted %d stale sessions", count)
     return count
+
+
+def purge_expired_oauth(now) -> None:
+    """Delete expired OAuth codes and tokens, and registrations nobody ever used."""
+    from .models import OAuthClient, OAuthCode, OAuthToken
+
+    OAuthCode.objects.filter(expires_at__lt=now).delete()
+    OAuthToken.objects.filter(expires_at__lt=now).delete()
+    OAuthClient.objects.filter(
+        connectors__isnull=True, created_at__lt=now - timezone.timedelta(days=1)
+    ).delete()
