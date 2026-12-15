@@ -67,6 +67,11 @@ Put it behind your HTTPS reverse proxy, at the root of a host name. The containe
 migrations on start and serves on port 8000. It runs as uid 10001, so a bind-mounted
 directory must be writable by that uid (`chown 10001 ./data`).
 
+Mount `/data` on a named volume or a host directory, as above. The image declares `/data` as
+a volume, so without a mount Docker gives each new container an empty anonymous volume: a
+redeploy then starts with an empty database, and the keyrings' private keys are gone. In
+Dokploy and similar tools, add a volume mount for `/data` before you create any keyring.
+
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `CLANKERKEYS_MASTER_KEY` | yes | | 32 random bytes in base64. Encrypts the keyrings' private keys and derives Django's `SECRET_KEY`. |
@@ -232,6 +237,19 @@ The hosts a sandboxed session needs to reach:
 | `github.com`, `api.github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | downloading packslip and the clankerkeys and fnox releases |
 | `packslip.sh`, `packslip.dev` | packslip's install script, if you use it |
 | `tuf-repo-cdn.sigstore.dev` | packslip's signature check (Sigstore's trusted root) |
+
+Some sandboxes only let a session call `api.github.com` for repositories attached to it
+(Claude's cloud sessions do this). There `packslip install` fails with `HTTP 403 for
+https://api.github.com/repos/…`. For clankerkeys, attach the `dtinth/clankerkeys`
+repository to the session. For a release you can't attach, such as fnox, download the
+archive for your platform and the release's `packslip.sigstore.json` from its releases page
+(plain `github.com` downloads still work), then check them before you unpack:
+
+```sh
+packslip verify packslip.sigstore.json -a fnox-x86_64-unknown-linux-musl.tar.gz
+```
+
+Check that the line it prints names the project's own repository and release workflow.
 
 ## Develop
 
